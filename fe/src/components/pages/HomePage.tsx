@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import Sidebar from "../until/Sidebar";
 import "./HomePage.css";
@@ -9,27 +9,76 @@ type HomePageProps = {
 };
 
 export default function HomePage({ onEnterRoom, onLogout }: HomePageProps) {
-  const { user } = useAuth();
+  const { user } = useAuth(); // ✅ Lấy user từ AuthContext
   const [roomId, setRoomId] = useState("");
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const [showSidebar, setShowSidebar] = useState(false);
+  
+  // ⭐ State cho WebSocket
+  const [globalWS, setGlobalWS] = useState<WebSocket | null>(null);
+
+  // ⭐ Khởi tạo WebSocket khi user thay đổi
+  useEffect(() => {
+    // ❌ BỎ: Đừng lấy từ localStorage vì đã có AuthContext
+    // ✅ DÙNG: user từ useAuth()
+    
+    if (!user?.user_id) {
+      console.log("⏸️ No user, skipping WebSocket connection");
+      return;
+    }
+
+    console.log("🔌 Creating WebSocket connection for user:", user.user_id);
+    const ws = new WebSocket("ws://localhost:8765");
+
+    ws.onopen = () => {
+      console.log("✅ WebSocket connected");
+      
+      // Đăng ký user với Bridge
+      ws.send(JSON.stringify({
+        type: "CONNECT",
+        user_id: user.user_id
+      }));
+    };
+
+    ws.onmessage = (event) => {
+      console.log("📥 Message received:", event.data);
+      // Sidebar sẽ tự động nhận message này qua addEventListener
+    };
+
+    ws.onerror = (error) => {
+      console.error("❌ WebSocket error:", error);
+    };
+
+    ws.onclose = () => {
+      console.log("🔌 WebSocket closed");
+    };
+
+    setGlobalWS(ws);
+
+    // ⭐ Cleanup khi user logout hoặc component unmount
+    return () => {
+      console.log("🧹 Closing WebSocket");
+      ws.close();
+      setGlobalWS(null);
+    };
+  }, [user?.user_id]); // ✅ Dependency: Khi user_id thay đổi
 
   return (
     <div className="home-page">
       {/* Header */}
       <header className="header">
-        {showSidebar && (
-          <Sidebar user={user} onClose={() => setShowSidebar(false)} />
-        )}
         <div className="logo">♔ Chess Master</div>
         
-        <div className="user-info" onClick={() => setShowSidebar(!showSidebar)}>
+        {/* User Info - Click để mở Sidebar */}
+        <div 
+          className="user-info" 
+          onClick={() => setShowSidebar(!showSidebar)}
+          style={{ cursor: 'pointer' }}
+        >
           <div className="username">{user?.username || "Người chơi"}</div>
           <div className="user-id">ID: {user?.user_id || "---"}</div>
         </div>
-
-        
       </header>
 
       {/* Stats */}
@@ -101,6 +150,15 @@ export default function HomePage({ onEnterRoom, onLogout }: HomePageProps) {
           </div>
         </div>
       </section>
+
+      {/* ⭐ Sidebar - Truyền globalWS */}
+      {showSidebar && (
+        <Sidebar 
+          user={user} 
+          onClose={() => setShowSidebar(false)}
+          globalWS={globalWS} 
+        />
+      )}
 
       {/* Footer */}
       <footer className="footer">

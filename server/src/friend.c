@@ -171,7 +171,7 @@ int add_to_friend_list(int user_id1, int user_id2) {
     }
     
     int stt = get_next_friend_stt();
-    fprintf(fp, "%d %d %d\n", stt, user_id1, user_id2);
+    fprintf(fp, "\n%d %d %d", stt, user_id1, user_id2);
     fclose(fp);
     
     printf("[SUCCESS] Added friendship: stt=%d, user1=%d, user2=%d\n", 
